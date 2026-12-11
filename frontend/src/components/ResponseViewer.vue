@@ -30,6 +30,15 @@ const parsedJson = computed<{ ok: boolean; value: unknown }>(() => {
 
 const isJson = computed(() => parsedJson.value.ok)
 
+// Laravel's dd()/dump() returns Symfony VarDumper HTML, which carries the
+// distinctive "sf-dump" marker (its <pre> class and inline <style>). Detect it
+// so the Pretty view can render it as styled HTML instead of escaped text.
+const isSymfonyDump = computed(() => {
+  if (props.response?.body_base64) return false
+  const body = props.response?.body ?? ''
+  return body.includes('sf-dump')
+})
+
 function statusClass(): string {
   const code = props.response?.status_code ?? 0
   if (code >= 200 && code < 300) return 'status-ok'
@@ -107,7 +116,15 @@ function statusClass(): string {
         </template>
 
         <template v-else>
-          <template v-if="isJson">
+          <template v-if="isSymfonyDump">
+            <iframe
+              class="html-frame"
+              :srcdoc="response.body"
+              sandbox="allow-scripts"
+              title="HTML preview"
+            ></iframe>
+          </template>
+          <template v-else-if="isJson">
             <JsonTree :data="parsedJson.value" />
           </template>
           <template v-else>
@@ -193,6 +210,15 @@ function statusClass(): string {
   font-size: 12.5px;
   white-space: pre-wrap;
   word-break: break-word;
+}
+.html-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 400px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
 }
 .headers-table {
   width: 100%;

@@ -1,3 +1,5 @@
+echo 'export PATH="$HOME/go/bin:$PATH"' >> ~/.zshrc
+
 ## Сборка
 # 1. Зависимости и сборка frontend
 cd frontend
