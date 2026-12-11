@@ -1,0 +1,28 @@
+# Compiled binaries
+/http-sender-web
+/build/bin/
+
+# Frontend build output
+frontend/dist/
+
+# Generated Wails bindings
+frontend/wailsjs/
+
+# Dependencies
+frontend/node_modules/
+
+# Local SQLite database (user data)
+/data/
+
+# IDE
+.idea/
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.swp
