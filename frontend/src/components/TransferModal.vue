@@ -12,6 +12,8 @@ const text = ref('')
 const busy = ref(false)
 const error = ref('')
 const copied = ref(false)
+const replace = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
 
 const PLACEHOLDER = '{ "version": 1, "folders": [], "variables": {} }'
 
@@ -57,13 +59,33 @@ async function doImport(): Promise<void> {
   }
   busy.value = true
   try {
-    await ws.importData(data)
+    await ws.importData(data, replace.value)
     emit('close')
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
     busy.value = false
   }
+}
+
+function pickFile(): void {
+  fileInput.value?.click()
+}
+
+function onFileChange(e: Event): void {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const reader = new FileReader()
+  reader.onload = () => {
+    text.value = String(reader.result ?? '')
+    error.value = ''
+  }
+  reader.onerror = () => {
+    error.value = 'Failed to read file.'
+  }
+  reader.readAsText(file)
 }
 </script>
 
@@ -79,12 +101,29 @@ async function doImport(): Promise<void> {
           {{
             mode === 'export'
               ? 'Copy this JSON and save it. Import it later to restore your collections, requests and variables.'
-              : 'Paste an exported JSON configuration. Existing data is kept; imported collections are added and imported variables merge over existing ones.'
+              : 'Paste an exported JSON configuration or load it from a file.'
           }}
         </p>
+
+        <div v-if="mode === 'import'" class="import-controls">
+          <button class="btn" title="Load a JSON config file" @click="pickFile">Load file…</button>
+          <input
+            ref="fileInput"
+            type="file"
+            accept=".json,application/json"
+            class="file-input"
+            @change="onFileChange"
+          />
+          <label class="replace-toggle" title="When off, imported data is added to the existing configuration">
+            <input v-model="replace" type="checkbox" />
+            <span>Replace entire config</span>
+          </label>
+        </div>
+
         <textarea
           v-model="text"
           class="json-area"
+          data-no-var-popover
           :readonly="mode === 'export'"
           spellcheck="false"
           :placeholder="PLACEHOLDER"
@@ -144,6 +183,27 @@ async function doImport(): Promise<void> {
   margin: 0 0 12px;
   color: var(--text-muted);
   font-size: 12px;
+}
+.import-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.file-input {
+  display: none;
+}
+.replace-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+.replace-toggle input {
+  cursor: pointer;
 }
 .json-area {
   width: 100%;

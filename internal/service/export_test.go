@@ -71,7 +71,7 @@ func TestExportImportRoundtrip(t *testing.T) {
 
 	// Import into a fresh service and verify the tree is recreated.
 	svc2 := newTestService(t)
-	if err := svc2.Import(data); err != nil {
+	if err := svc2.Import(data, false); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	folders, err := svc2.ListFolders()
@@ -111,7 +111,7 @@ func TestExportImportVariables(t *testing.T) {
 	}
 
 	svc2 := newTestService(t)
-	if err := svc2.Import(data); err != nil {
+	if err := svc2.Import(data, false); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	vars, err := svc2.GetVariables()
@@ -134,7 +134,7 @@ func TestImportVariablesMergesOverExisting(t *testing.T) {
 		Folders:   []model.ExportFolder{},
 		Variables: map[string]string{"overwrite": "new", "added": "2"},
 	}
-	if err := svc.Import(data); err != nil {
+	if err := svc.Import(data, false); err != nil {
 		t.Fatal(err)
 	}
 	vars, err := svc.GetVariables()
@@ -144,5 +144,58 @@ func TestImportVariablesMergesOverExisting(t *testing.T) {
 	want := map[string]string{"keep": "1", "overwrite": "new", "added": "2"}
 	if !reflect.DeepEqual(vars, want) {
 		t.Fatalf("variables after merge = %+v, want %+v", vars, want)
+	}
+}
+
+func TestImportReplace(t *testing.T) {
+	svc := newTestService(t)
+
+	oldFolder, err := svc.CreateFolder("Old", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateRequest(model.Request{Name: "Old request", Method: "GET", URL: "https://old.example.com", FolderID: oldFolder.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetVariables(map[string]string{"stale": "yes", "kept": "old"}); err != nil {
+		t.Fatal(err)
+	}
+
+	data := model.ExportData{
+		Version: 1,
+		Folders: []model.ExportFolder{
+			{
+				Name: "New",
+				Requests: []model.ExportRequest{
+					{Name: "New request", Method: "POST", URL: "https://new.example.com"},
+				},
+			},
+		},
+		Variables: map[string]string{"kept": "new"},
+	}
+	if err := svc.Import(data, true); err != nil {
+		t.Fatalf("replace import: %v", err)
+	}
+
+	folders, err := svc.ListFolders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(folders) != 1 || folders[0].Name != "New" {
+		t.Fatalf("folders after replace = %+v, want only New", folders)
+	}
+	requests, err := svc.ListRequests()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(requests) != 1 || requests[0].Name != "New request" {
+		t.Fatalf("requests after replace = %+v, want only New request", requests)
+	}
+	vars, err := svc.GetVariables()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(vars, map[string]string{"kept": "new"}) {
+		t.Fatalf("variables after replace = %+v, want only kept:new", vars)
 	}
 }

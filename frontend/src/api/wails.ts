@@ -30,7 +30,7 @@ interface WailsApp {
   DeleteFolder(id: number): Promise<void>
   ListHistory(): Promise<HistoryEntry[]>
   Export(): Promise<ExportData>
-  Import(data: ExportData): Promise<void>
+  Import(data: ExportData, replace: boolean): Promise<void>
 }
 
 declare global {
@@ -107,7 +107,7 @@ export const wailsBackend: Backend = {
   exportData(): Promise<ExportData> {
     return app().Export()
   },
-  importData(data: ExportData): Promise<void> {
-    return app().Import(data)
+  importData(data: ExportData, replace: boolean): Promise<void> {
+    return app().Import(data, replace)
   },
 }

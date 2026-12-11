@@ -110,10 +110,10 @@ export const webBackend: Backend = {
   exportData(): Promise<ExportData> {
     return request<ExportData>('/api/export')
   },
-  importData(data: ExportData): Promise<void> {
+  importData(data: ExportData, replace: boolean): Promise<void> {
     return request<void>('/api/import', {
       method: 'POST',
-      body: JSON.stringify(data),
+      body: JSON.stringify({ ...data, replace }),
     })
   },
 }

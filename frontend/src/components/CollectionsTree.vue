@@ -6,7 +6,10 @@ import FolderScriptsModal from './FolderScriptsModal.vue'
 
 defineOptions({ name: 'CollectionsTree' })
 
-const props = withDefaults(defineProps<{ folderId?: number }>(), { folderId: 0 })
+const props = withDefaults(defineProps<{ folderId?: number; searchQuery?: string }>(), {
+  folderId: 0,
+  searchQuery: '',
+})
 const emit = defineEmits<{
   (e: 'open-request'): void
   (e: 'new-request'): void
@@ -20,12 +23,68 @@ const renameText = ref('')
 const renameInput = ref<HTMLInputElement | null>(null)
 const editingScripts = ref<Folder | null>(null)
 
-const childFolders = computed<Folder[]>(() =>
-  ws.state.folders.filter((f) => f.parent_id === props.folderId),
-)
-const requests = computed<RequestRecord[]>(() =>
-  ws.state.savedRequests.filter((r) => (r.folder_id ?? 0) === props.folderId),
-)
+// effectiveQuery is the filter applied to this node's immediate children: the
+// global search at the root, or a per-collection search that overrides the
+// inherited query for its own subtree.
+const effectiveQuery = computed<string>(() => {
+  if (props.folderId === 0) return ws.state.globalSearch
+  if (ws.state.folderSearchOpen[props.folderId]) return ws.state.folderSearch[props.folderId] ?? ''
+  return props.searchQuery
+})
+const hasQuery = computed(() => effectiveQuery.value.trim() !== '')
+
+const globalSearchModel = computed({
+  get: () => ws.state.globalSearch,
+  set: (v: string) => ws.setGlobalSearch(v),
+})
+
+function needle(q: string): string {
+  return q.trim().toLowerCase()
+}
+
+function requestMatches(r: RequestRecord, q: string): boolean {
+  const n = needle(q)
+  if (!n) return true
+  return [r.name, r.url, r.method].some((s) => (s || '').toLowerCase().includes(n))
+}
+
+function folderNameMatches(f: Folder, q: string): boolean {
+  const n = needle(q)
+  if (!n) return true
+  return (f.name || '').toLowerCase().includes(n)
+}
+
+function folderSubtreeMatches(f: Folder, q: string): boolean {
+  if (folderNameMatches(f, q)) return true
+  for (const c of ws.state.folders) {
+    if (c.parent_id === f.id && folderSubtreeMatches(c, q)) return true
+  }
+  for (const r of ws.state.savedRequests) {
+    if ((r.folder_id ?? 0) === f.id && requestMatches(r, q)) return true
+  }
+  return false
+}
+
+const childFolders = computed<Folder[]>(() => {
+  const all = ws.state.folders.filter((f) => f.parent_id === props.folderId)
+  if (!hasQuery.value) return all
+  return all.filter((f) => folderSubtreeMatches(f, effectiveQuery.value))
+})
+const requests = computed<RequestRecord[]>(() => {
+  const all = ws.state.savedRequests.filter((r) => (r.folder_id ?? 0) === props.folderId)
+  if (!hasQuery.value) return all
+  return all.filter((r) => requestMatches(r, effectiveQuery.value))
+})
+
+function childSearchQuery(f: Folder): string {
+  return ws.state.folderSearchOpen[f.id]
+    ? (ws.state.folderSearch[f.id] ?? '')
+    : effectiveQuery.value
+}
+
+function onFolderSearch(f: Folder, e: Event): void {
+  ws.setFolderSearch(f.id, (e.target as HTMLInputElement).value)
+}
 
 function isExpanded(id: number): boolean {
   return expanded.value.includes(id)
@@ -92,6 +151,16 @@ function removeRequest(r: RequestRecord): void {
       <button class="icon-btn" title="New collection" @click="addSubFolder(0)">＋</button>
     </div>
 
+    <div v-if="folderId === 0" class="search-box">
+      <input
+        v-model="globalSearchModel"
+        class="search-input"
+        type="text"
+        placeholder="Search all collections…"
+        spellcheck="false"
+      />
+    </div>
+
     <div class="nodes">
       <div v-for="f in childFolders" :key="f.id" class="folder">
         <div class="node-row">
@@ -108,8 +177,36 @@ function removeRequest(r: RequestRecord): void {
             @keydown.enter.prevent="commitRename"
             @keydown.esc.prevent="cancelRename"
           />
+          <input
+            v-else-if="ws.state.folderSearchOpen[f.id]"
+            class="rename-input"
+            :value="ws.state.folderSearch[f.id] ?? ''"
+            placeholder="Search in collection…"
+            spellcheck="false"
+            @click.stop
+            @input="onFolderSearch(f, $event)"
+            @keydown.esc.prevent="ws.toggleFolderSearch(f.id)"
+          />
           <span v-else class="name folder-name" @click="toggle(f)">{{ f.name || 'Untitled' }}</span>
           <div class="actions">
+            <button
+              class="mini icon"
+              :title="ws.state.folderSearchOpen[f.id] ? 'Close search' : 'Search in collection'"
+              @click.stop="ws.toggleFolderSearch(f.id)"
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="11"
+                height="11"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              >
+                <circle cx="7" cy="7" r="4.5" />
+                <line x1="10.8" y1="10.8" x2="14" y2="14" />
+              </svg>
+            </button>
             <button class="mini" title="New sub-folder" @click.stop="addSubFolder(f.id)">＋F</button>
             <button class="mini" title="New request" @click.stop="addRequest(f.id)">＋R</button>
             <button class="mini" title="Scripts" @click.stop="editingScripts = f">⚙</button>
@@ -118,9 +215,10 @@ function removeRequest(r: RequestRecord): void {
           </div>
         </div>
 
-        <div v-if="isExpanded(f.id)" class="children">
+        <div v-if="isExpanded(f.id) || hasQuery" class="children">
           <CollectionsTree
             :folder-id="f.id"
+            :search-query="childSearchQuery(f)"
             @open-request="emit('open-request')"
             @new-request="emit('new-request')"
           />
@@ -141,8 +239,8 @@ function removeRequest(r: RequestRecord): void {
             @keydown.esc.prevent="cancelRename"
           />
           <template v-else>
-            <span class="req-method">{{ r.method }}</span>
-            <span class="name" :title="r.url" @click="openRequest(r)">{{ r.name || 'Untitled' }}</span>
+            <span class="req-method" @dblclick="openRequest(r)">{{ r.method }}</span>
+            <span class="name" :title="r.url" @dblclick="openRequest(r)">{{ r.name || 'Untitled' }}</span>
           </template>
           <div class="actions">
             <button class="mini" title="Rename" @click.stop="startRename('request', r.id, r.name)">✎</button>
@@ -152,7 +250,7 @@ function removeRequest(r: RequestRecord): void {
       </div>
 
       <div v-if="childFolders.length === 0 && requests.length === 0" class="empty">
-        {{ folderId === 0 ? 'No collections yet.' : 'Empty folder.' }}
+        {{ hasQuery ? 'No matches.' : folderId === 0 ? 'No collections yet.' : 'Empty folder.' }}
       </div>
     </div>
 
@@ -177,6 +275,26 @@ function removeRequest(r: RequestRecord): void {
   letter-spacing: 0.04em;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border);
+}
+.search-box {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.search-input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+.search-input:focus {
+  border-color: var(--accent);
+}
+.search-input::placeholder {
+  color: var(--text-muted);
 }
 .nodes {
   flex: 1;
@@ -254,6 +372,15 @@ function removeRequest(r: RequestRecord): void {
 }
 .mini.danger:hover {
   color: var(--danger);
+}
+.mini.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+}
+.mini.icon svg {
+  display: block;
 }
 .rename-input {
   flex: 1;

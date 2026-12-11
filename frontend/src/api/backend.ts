@@ -29,5 +29,5 @@ export interface Backend {
   deleteFolder(id: number): Promise<void>
   listHistory(): Promise<HistoryEntry[]>
   exportData(): Promise<ExportData>
-  importData(data: ExportData): Promise<void>
+  importData(data: ExportData, replace: boolean): Promise<void>
 }

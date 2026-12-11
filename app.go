@@ -123,6 +123,6 @@ func (a *App) Export() (model.ExportData, error) {
 	return a.svc.Export()
 }
 
-func (a *App) Import(data model.ExportData) error {
-	return a.svc.Import(data)
+func (a *App) Import(data model.ExportData, replace bool) error {
+	return a.svc.Import(data, replace)
 }

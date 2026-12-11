@@ -168,6 +168,9 @@ onMounted(async () => {
           <template v-else>
             <section ref="builderEl" class="pane builder-pane" :style="builderPaneStyle">
               <RequestBuilder v-if="activeTab" :tab="activeTab" />
+              <div v-else class="no-tabs">
+                No request open. Open one from collections or press «+».
+              </div>
             </section>
             <div
               class="resize-handle row"
@@ -278,6 +281,15 @@ onMounted(async () => {
   flex: 1 1 45%;
   border-bottom: 1px solid var(--border);
   overflow: auto;
+}
+.no-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-muted);
+  padding: 24px;
+  text-align: center;
 }
 .response-pane {
   flex: 1 1 55%;

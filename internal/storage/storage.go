@@ -67,6 +67,25 @@ func (s *Storage) DB() *sql.DB {
 	return s.db
 }
 
+// ClearCollections removes all requests and folders (and, via foreign-key
+// cascades, their params/headers/form fields and nested folders) in a single
+// transaction. Used by "replace" imports. History and settings are untouched.
+func (s *Storage) ClearCollections() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("clear collections: begin: %w", err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`DELETE FROM requests`); err != nil {
+		return fmt.Errorf("clear collections: requests: %w", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM folders`); err != nil {
+		return fmt.Errorf("clear collections: folders: %w", err)
+	}
+	return tx.Commit()
+}
+
 func nowUTC() string {
 	return time.Now().UTC().Format(time.RFC3339)
 }

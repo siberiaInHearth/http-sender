@@ -19,7 +19,7 @@ import (
 )
 
 // maxJSONBody bounds the size of JSON request bodies the API accepts.
-const maxJSONBody = 1 << 20 // 1 MiB
+const maxJSONBody = 32 << 20 // 32 MiB
 
 // Server is the web-mode HTTP server: it exposes the JSON API and, when a
 // built frontend is present, serves it on the same port.
@@ -267,13 +267,18 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, data)
 }
 
+type importInput struct {
+	model.ExportData
+	Replace bool `json:"replace"`
+}
+
 func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
-	var data model.ExportData
-	if err := readJSON(w, r, &data); err != nil {
+	var in importInput
+	if err := readJSON(w, r, &in); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := s.svc.Import(data); err != nil {
+	if err := s.svc.Import(in.ExportData, in.Replace); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}

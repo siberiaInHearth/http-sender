@@ -60,9 +60,26 @@ func (s *Service) Export() (model.ExportData, error) {
 }
 
 // Import recreates collections and their requests from a portable config
-// structure. It is additive: existing data is left untouched, and imported
-// variables merge over existing ones (imported keys win, others stay).
-func (s *Service) Import(data model.ExportData) error {
+// structure. When replace is false it is additive: existing data is left
+// untouched, and imported variables merge over existing ones (imported keys
+// win, others stay). When replace is true, all existing collections, requests
+// and variables are cleared first, so the imported config becomes the whole
+// configuration.
+func (s *Service) Import(data model.ExportData, replace bool) error {
+	if replace {
+		if err := s.store.ClearCollections(); err != nil {
+			return err
+		}
+		if err := s.importFolders(data.Folders, 0); err != nil {
+			return err
+		}
+		vars := data.Variables
+		if vars == nil {
+			vars = map[string]string{}
+		}
+		return s.store.SetVariables(vars)
+	}
+
 	if err := s.importFolders(data.Folders, 0); err != nil {
 		return err
 	}

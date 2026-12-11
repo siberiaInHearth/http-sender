@@ -241,6 +241,56 @@ func TestSendSubstitutesVariables(t *testing.T) {
 	}
 }
 
+func TestImportReplace(t *testing.T) {
+	h := newTestHandler(t, false, "")
+
+	// Seed existing data that the replace import should wipe out.
+	resp, raw := doJSON(t, h, "POST", "/api/requests", map[string]any{
+		"name": "Old", "method": "GET", "url": "https://old.example.com",
+	})
+	if resp.StatusCode != 201 {
+		t.Fatalf("seed status = %d: %s", resp.StatusCode, raw)
+	}
+
+	resp, raw = doJSON(t, h, "POST", "/api/import", map[string]any{
+		"version": 1,
+		"folders": []map[string]any{
+			{"name": "New", "requests": []map[string]any{
+				{"name": "New req", "method": "POST", "url": "https://new.example.com"},
+			}},
+		},
+		"variables": map[string]string{"k": "v"},
+		"replace":   true,
+	})
+	if resp.StatusCode != 204 {
+		t.Fatalf("import status = %d: %s", resp.StatusCode, raw)
+	}
+
+	resp, raw = doJSON(t, h, "GET", "/api/requests", nil)
+	if resp.StatusCode != 200 {
+		t.Fatalf("list status = %d", resp.StatusCode)
+	}
+	var list []map[string]any
+	if err := json.Unmarshal(raw, &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0]["name"] != "New req" {
+		t.Fatalf("requests after replace = %+v", list)
+	}
+
+	resp, raw = doJSON(t, h, "GET", "/api/variables", nil)
+	if resp.StatusCode != 200 {
+		t.Fatalf("variables status = %d", resp.StatusCode)
+	}
+	var vars map[string]string
+	if err := json.Unmarshal(raw, &vars); err != nil {
+		t.Fatal(err)
+	}
+	if len(vars) != 1 || vars["k"] != "v" {
+		t.Fatalf("variables after replace = %+v", vars)
+	}
+}
+
 func TestStaticSPAFallback(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("SPA"), 0o644); err != nil {

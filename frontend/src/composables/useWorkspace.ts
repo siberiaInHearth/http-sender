@@ -67,6 +67,9 @@ const state = reactive({
   history: [] as HistoryEntry[],
   variables: {} as Record<string, string>,
   ready: false,
+  globalSearch: '',
+  folderSearch: {} as Record<number, string>,
+  folderSearchOpen: {} as Record<number, boolean>,
 })
 
 const varSaveTimers = new Map<string, number>()
@@ -85,14 +88,8 @@ async function init(): Promise<void> {
   }
 
   const restored = parseOpenTabs(settings[OPEN_TABS_KEY])
-  if (restored.tabs.length > 0) {
-    state.tabs = restored.tabs
-    state.activeTabId = restored.active
-  } else {
-    const t = emptyTab()
-    state.tabs = [t]
-    state.activeTabId = t.localId
-  }
+  state.tabs = restored.tabs
+  state.activeTabId = restored.active
 
   await loadSavedRequests()
   await loadFolders()
@@ -231,11 +228,8 @@ function closeTab(localId: string): void {
   if (idx === -1) return
 
   state.tabs.splice(idx, 1)
-  if (state.tabs.length === 0) {
-    state.tabs.push(emptyTab())
-  }
   if (state.activeTabId === localId) {
-    state.activeTabId = state.tabs[Math.min(idx, state.tabs.length - 1)].localId
+    state.activeTabId = state.tabs[Math.min(idx, state.tabs.length - 1)]?.localId ?? ''
   }
   schedulePersistTabs()
 }
@@ -244,6 +238,24 @@ function setActiveTab(localId: string): void {
   if (state.activeTabId === localId) return
   state.activeTabId = localId
   schedulePersistTabs()
+}
+
+function setGlobalSearch(query: string): void {
+  state.globalSearch = query
+}
+
+function toggleFolderSearch(id: number): void {
+  if (state.folderSearchOpen[id]) {
+    state.folderSearchOpen[id] = false
+    delete state.folderSearch[id]
+  } else {
+    state.folderSearchOpen[id] = true
+    state.folderSearch[id] = ''
+  }
+}
+
+function setFolderSearch(id: number, query: string): void {
+  state.folderSearch[id] = query
 }
 
 async function saveActiveTab(): Promise<void> {
@@ -293,6 +305,15 @@ function openUrl(method: string, url: string): void {
 }
 
 function openSavedRequest(record: RequestRecord): void {
+  // Opening a saved request never duplicates a tab: if one already points at
+  // this record, activate it; otherwise open a fresh tab.
+  const existing = state.tabs.find((t) => t.savedId === record.id)
+  if (existing) {
+    state.activeTabId = existing.localId
+    schedulePersistTabs()
+    return
+  }
+
   const t: Tab = {
     localId: newLocalId(),
     name: record.name,
@@ -388,11 +409,20 @@ async function exportData(): Promise<ExportData> {
   return backend.exportData()
 }
 
-async function importData(data: ExportData): Promise<void> {
-  await backend.importData(data)
+async function importData(data: ExportData, replace: boolean): Promise<void> {
+  await backend.importData(data, replace)
   await loadFolders()
   await loadSavedRequests()
   await loadVariables()
+  if (replace) {
+    // The imported config replaced everything; drop any open tabs that pointed
+    // at removed requests so they re-create instead of updating missing rows.
+    const live = new Set(state.savedRequests.map((r) => r.id))
+    for (const t of state.tabs) {
+      if (t.savedId !== null && !live.has(t.savedId)) t.savedId = null
+    }
+    schedulePersistTabs()
+  }
 }
 
 async function send(tab: Tab): Promise<void> {
@@ -443,6 +473,9 @@ export function useWorkspace() {
     addTab,
     closeTab,
     setActiveTab,
+    setGlobalSearch,
+    toggleFolderSearch,
+    setFolderSearch,
     saveActiveTab,
     persistTab,
     openSavedRequest,

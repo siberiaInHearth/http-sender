@@ -59,6 +59,7 @@ function newRequest(): void {
         :class="{ active: tab.localId === ws.state.activeTabId }"
         @click="selectTab(tab.localId)"
         @dblclick="startRename(tab)"
+        @mousedown.middle.prevent="ws.closeTab(tab.localId)"
       >
         <input
           v-if="editingId === tab.localId"

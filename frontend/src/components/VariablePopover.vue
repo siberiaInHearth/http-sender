@@ -25,6 +25,9 @@ function inPopover(el: EventTarget | null): boolean {
 }
 
 function showFor(el: HTMLInputElement | HTMLTextAreaElement): void {
+  // JSON export/import textareas (and any other field marked as such) are not
+  // request fields, so the variable-value editor must not pop over them.
+  if (el.closest('[data-no-var-popover]')) return
   const found = extractVariables(el.value)
   if (found.length === 0) {
     hide()
